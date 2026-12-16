@@ -2,13 +2,14 @@
   "name": "Gaadi Hisaab",
   "short_name": "Gaadi Hisaab",
   "description": "Cab & rental car trip profit, kharch, bookings, and document tracker",
-  "start_url": "/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#202a30",
   "theme_color": "#f5c400",
   "icons": [
     {
-      "src": "/taxi-icon.svg",
+      "src": "./taxi-icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"

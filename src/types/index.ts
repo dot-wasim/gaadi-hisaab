@@ -74,6 +74,7 @@ export interface AppSettings {
   lastBackupAt?: string;
   googleClientId?: string;
   driveAutoSync?: boolean;
+  skippedLogin?: boolean;
   driveEmail?: string;
   driveFileId?: string;
   driveFolderId?: string;

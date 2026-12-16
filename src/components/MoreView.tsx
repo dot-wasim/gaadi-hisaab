@@ -101,7 +101,8 @@ export const MoreView: React.FC<MoreViewProps> = ({
 
   const [driveBusy, setDriveBusy] = useState(false);
   const [driveMsg, setDriveMsg] = useState('');
-  const [showDriveHelp, setShowDriveHelp] = useState(!settings.googleClientId);
+  const [showDriveHelp, setShowDriveHelp] = useState(false);
+  const [showAdvancedClientId, setShowAdvancedClientId] = useState(!settings.googleClientId);
   const [pendingCloudBackup, setPendingCloudBackup] = useState<{
     payload: GaadiBackupPayload;
     folderId: string;
@@ -401,20 +402,6 @@ export const MoreView: React.FC<MoreViewProps> = ({
           </div>
         </div>
 
-        <div>
-          <label className="block text-sm mb-1" style={{ color: 'var(--mut)' }} htmlFor="g-cid">
-            Google OAuth Client ID (Free, no credit card)
-          </label>
-          <input
-            id="g-cid"
-            type="text"
-            className="gh-input text-xs font-mono"
-            placeholder="1234567890-abc....apps.googleusercontent.com"
-            value={settings.googleClientId || ''}
-            onChange={(e) => void onUpdateSettings({ googleClientId: e.target.value.trim() })}
-          />
-        </div>
-
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
@@ -428,8 +415,8 @@ export const MoreView: React.FC<MoreViewProps> = ({
               : settings.driveAutoSync
                 ? syncStatus === 'needs_reconnect'
                   ? 'Reconnect Google Drive'
-                  : 'Switch / Re-auth Account'
-                : 'Connect Google Drive'}
+                  : 'Switch Google Account'
+                : 'Sign in with Google'}
           </button>
 
           {settings.driveAutoSync && (
@@ -461,7 +448,7 @@ export const MoreView: React.FC<MoreViewProps> = ({
                 className="gh-btn"
                 onClick={() => void onDisconnectDrive()}
               >
-                Disconnect
+                Sign out
               </button>
             </>
           )}
@@ -509,14 +496,40 @@ export const MoreView: React.FC<MoreViewProps> = ({
           </p>
         )}
 
-        <button
-          type="button"
-          className="gh-btn text-xs py-1 px-3"
-          onClick={() => setShowDriveHelp((v) => !v)}
-        >
-          <HelpCircle size={13} /> How to get a free Client ID (2 min)
-          {showDriveHelp ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className="gh-btn text-xs py-1 px-3"
+            onClick={() => setShowAdvancedClientId((v) => !v)}
+          >
+            Advanced: Client ID
+            {showAdvancedClientId ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+          </button>
+          <button
+            type="button"
+            className="gh-btn text-xs py-1 px-3"
+            onClick={() => setShowDriveHelp((v) => !v)}
+          >
+            <HelpCircle size={13} /> Setup guide
+            {showDriveHelp ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+          </button>
+        </div>
+
+        {showAdvancedClientId && (
+          <div>
+            <label className="block text-sm mb-1" style={{ color: 'var(--mut)' }} htmlFor="g-cid">
+              Google OAuth Client ID
+            </label>
+            <input
+              id="g-cid"
+              type="text"
+              className="gh-input text-xs font-mono"
+              placeholder="1234567890-abc....apps.googleusercontent.com"
+              value={settings.googleClientId || ''}
+              onChange={(e) => void onUpdateSettings({ googleClientId: e.target.value.trim() })}
+            />
+          </div>
+        )}
 
         {showDriveHelp && (
           <ol className="text-xs space-y-1.5 pl-4 m-0" style={{ color: 'var(--mut)' }}>

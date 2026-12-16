@@ -1,27 +1,30 @@
 import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { Download, QrCode, Smartphone } from 'lucide-react';
+import { Download, Globe, QrCode, Smartphone } from 'lucide-react';
 import { downloadFile } from '../services/backupService';
 
+const DEFAULT_GITHUB_PAGES_URL = 'https://mr-wasim-max.github.io/gaadi-hisaab/';
 const DEFAULT_GITHUB_RELEASE_URL = 'https://github.com/mr-wasim-max/gaadi-hisaab/releases/latest';
 const DEFAULT_WIFI_URL = 'http://192.168.1.38:3130/';
 
 export const QrShareCard: React.FC = () => {
   const initialOrigin =
     typeof window !== 'undefined' && window.location.hostname !== 'localhost'
-      ? window.location.origin
+      ? window.location.href.split('#')[0]
       : DEFAULT_WIFI_URL;
 
-  const [mode, setMode] = useState<'wifi' | 'apk' | 'custom'>('wifi');
+  const [mode, setMode] = useState<'pages' | 'wifi' | 'apk' | 'custom'>('pages');
   const [customUrl, setCustomUrl] = useState(initialOrigin);
   const [qrDataUrl, setQrDataUrl] = useState('');
 
   const activeUrl =
-    mode === 'wifi'
-      ? initialOrigin
-      : mode === 'apk'
-        ? DEFAULT_GITHUB_RELEASE_URL
-        : customUrl.trim() || initialOrigin;
+    mode === 'pages'
+      ? DEFAULT_GITHUB_PAGES_URL
+      : mode === 'wifi'
+        ? initialOrigin
+        : mode === 'apk'
+          ? DEFAULT_GITHUB_RELEASE_URL
+          : customUrl.trim() || initialOrigin;
 
   useEffect(() => {
     let cancelled = false;
@@ -68,17 +71,24 @@ export const QrShareCard: React.FC = () => {
       <div className="flex flex-wrap gap-1.5">
         <button
           type="button"
+          className={`gh-btn text-xs py-1 px-3 ${mode === 'pages' ? 'gh-btn-main' : ''}`}
+          onClick={() => setMode('pages')}
+        >
+          <Globe size={13} /> Brother&apos;s Phone (HTTPS)
+        </button>
+        <button
+          type="button"
           className={`gh-btn text-xs py-1 px-3 ${mode === 'wifi' ? 'gh-btn-main' : ''}`}
           onClick={() => setMode('wifi')}
         >
-          <Smartphone size={13} /> Phone Wi-Fi Install
+          <Smartphone size={13} /> Local Wi-Fi
         </button>
         <button
           type="button"
           className={`gh-btn text-xs py-1 px-3 ${mode === 'apk' ? 'gh-btn-main' : ''}`}
           onClick={() => setMode('apk')}
         >
-          Android APK (GitHub)
+          Android APK
         </button>
         <button
           type="button"
@@ -99,13 +109,12 @@ export const QrShareCard: React.FC = () => {
         />
       )}
 
-      <div className="flex flex-col items-center text-center bg-white rounded-xl p-4 border" style={{ borderColor: 'var(--line)' }}>
+      <div
+        className="flex flex-col items-center text-center bg-white rounded-xl p-4 border"
+        style={{ borderColor: 'var(--line)' }}
+      >
         {qrDataUrl ? (
-          <img
-            src={qrDataUrl}
-            alt={`QR code for ${activeUrl}`}
-            className="w-52 h-52 rounded-lg"
-          />
+          <img src={qrDataUrl} alt={`QR code for ${activeUrl}`} className="w-52 h-52 rounded-lg" />
         ) : (
           <div className="w-52 h-52 flex items-center justify-center text-sm text-gray-500">
             Generating QR...
@@ -113,11 +122,13 @@ export const QrShareCard: React.FC = () => {
         )}
         <div className="text-xs font-mono break-all mt-2 text-gray-700">{activeUrl}</div>
         <div className="text-xs text-gray-500 mt-1">
-          {mode === 'wifi'
-            ? 'Scan on your Android phone (same Wi-Fi) → tap "Install app / Add to Home screen".'
-            : mode === 'apk'
-              ? 'Scan after pushing to GitHub to download GaadiHisaab-debug.apk from Releases.'
-              : 'Scan to open your custom deployment URL.'}
+          {mode === 'pages'
+            ? 'Best for your brother’s phone (works with Google Sign-In & Install App after pushing to GitHub).'
+            : mode === 'wifi'
+              ? 'Local Wi-Fi preview on this network (Google Sign-In requires localhost or HTTPS).'
+              : mode === 'apk'
+                ? 'Downloads GaadiHisaab-debug.apk from GitHub Releases.'
+                : 'Scan to open your custom deployment URL.'}
         </div>
       </div>
 

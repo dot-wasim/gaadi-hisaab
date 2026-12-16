@@ -38,14 +38,19 @@ export class GaadiHisaabDB extends Dexie {
 
 export const db = new GaadiHisaabDB();
 
+export const BUILTIN_GOOGLE_CLIENT_ID =
+  import.meta.env.VITE_GOOGLE_CLIENT_ID ||
+  '240717316066-rq50t6702gtus0ku5sq0ftmh1evt15fn.apps.googleusercontent.com';
+
 export const DEFAULT_SETTINGS: AppSettings = {
   id: 'default',
   vehicleNumber: 'JH 01 AB 4821',
   vehicleName: 'Swift Dzire Tour',
   ownerName: '',
   theme: 'auto',
-  googleClientId: import.meta.env.VITE_GOOGLE_CLIENT_ID || '',
-  driveAutoSync: false
+  googleClientId: BUILTIN_GOOGLE_CLIENT_ID,
+  driveAutoSync: false,
+  skippedLogin: false
 };
 
 export function normalizeTrip(raw: Partial<Trip>): Trip {
@@ -105,6 +110,8 @@ export async function initializeDatabase(): Promise<void> {
   const existingSettings = await db.settings.get('default');
   if (!existingSettings) {
     await db.settings.put(DEFAULT_SETTINGS);
+  } else if (!existingSettings.googleClientId && BUILTIN_GOOGLE_CLIENT_ID) {
+    await db.settings.update('default', { googleClientId: BUILTIN_GOOGLE_CLIENT_ID });
   }
 
   // Migrate any existing data saved by the standalone HTML mockup in localStorage

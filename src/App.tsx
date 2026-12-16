@@ -16,6 +16,7 @@ import { TripView } from './components/TripView';
 import { KharchView } from './components/KharchView';
 import { MonthsView } from './components/MonthsView';
 import { MoreView } from './components/MoreView';
+import { LoginView } from './components/LoginView';
 
 export type DriveSyncStatus =
   | 'off'
@@ -255,6 +256,7 @@ export function App() {
     clearCachedToken();
     await handleUpdateSettings({
       driveAutoSync: false,
+      skippedLogin: false,
       driveEmail: '',
       driveFileId: '',
       driveFolderId: ''
@@ -276,8 +278,22 @@ export function App() {
     );
   }
 
+  const showLoginScreen = Boolean(
+    settings && !settings.driveAutoSync && !settings.skippedLogin
+  );
+
   const renderSyncPill = () => {
-    if (!settings?.driveAutoSync) return null;
+    if (!settings?.driveAutoSync) {
+      return (
+        <button
+          type="button"
+          className="gh-btn text-xs py-1 px-2.5"
+          onClick={() => void handleUpdateSettings({ skippedLogin: false })}
+        >
+          <Cloud size={13} /> Sign in with Google
+        </button>
+      );
+    }
     if (syncStatus === 'syncing') {
       return (
         <span className="gh-btn text-xs py-1 px-2.5" style={{ color: 'var(--mut)' }}>
@@ -422,11 +438,35 @@ export function App() {
     </nav>
   );
 
+  const mainArea = showLoginScreen ? (
+    <LoginView
+      settings={settings ?? DEFAULT_SETTINGS}
+      localCounts={{ trips: trips.length, costs: costs.length, docs: docs.length }}
+      onCompleteLogin={async (patch) => {
+        await handleUpdateSettings(patch);
+        setSyncStatus('synced');
+        setTab('Home');
+      }}
+      onSkipOffline={async () => {
+        await handleUpdateSettings({ skippedLogin: true });
+      }}
+    />
+  ) : (
+    <>
+      {phonePreview ? (
+        <div className="flex-1 overflow-y-auto px-3.5 pt-3 pb-6">{content}</div>
+      ) : (
+        <main className="max-w-[540px] mx-auto px-3.5 pt-3 pb-28">{content}</main>
+      )}
+      {navBar(phonePreview)}
+    </>
+  );
+
   return (
     <div className="min-h-screen">
       {/* Top status bar for Drive Sync + Desktop Android Phone View toggle */}
       <div className="flex items-center justify-between gap-2 max-w-[540px] mx-auto px-3.5 pt-2 empty:hidden">
-        <div>{renderSyncPill()}</div>
+        <div>{!showLoginScreen && renderSyncPill()}</div>
         <div className="hidden md:block">
           <button
             type="button"
@@ -449,15 +489,15 @@ export function App() {
               <span className="w-3 h-3 rounded-full bg-[#31403d]" aria-hidden="true" />
               <span>5G • 100%</span>
             </div>
-            <div className="flex-1 overflow-y-auto px-3.5 pt-3 pb-6">{content}</div>
-            {navBar(true)}
+            {showLoginScreen ? (
+              <div className="flex-1 overflow-y-auto">{mainArea}</div>
+            ) : (
+              mainArea
+            )}
           </div>
         </div>
       ) : (
-        <>
-          <main className="max-w-[540px] mx-auto px-3.5 pt-3 pb-28">{content}</main>
-          {navBar(false)}
-        </>
+        mainArea
       )}
     </div>
   );
