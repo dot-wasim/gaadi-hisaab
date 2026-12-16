@@ -72,6 +72,13 @@ export interface AppSettings {
   ownerName: string;
   theme: ThemeMode;
   lastBackupAt?: string;
+  googleClientId?: string;
+  driveAutoSync?: boolean;
+  driveEmail?: string;
+  driveFileId?: string;
+  driveFolderId?: string;
+  lastDriveSyncAt?: string;
+  lastLocalChangeAt?: string;
 }
 
 export interface MonthlyStats {

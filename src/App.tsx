@@ -1,14 +1,29 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Smartphone } from 'lucide-react';
+import { Cloud, CloudOff, RefreshCw, Smartphone } from 'lucide-react';
 import { db, DEFAULT_SETTINGS, initializeDatabase } from './db/database';
 import { clearAllData, loadSampleData } from './db/seedData';
+import { buildBackupPayload } from './services/backupService';
+import {
+  clearCachedToken,
+  getValidCachedToken,
+  requestDriveAccessToken,
+  uploadBackupToDrive
+} from './services/googleDriveService';
 import { AppSettings, Cost, DocReminder, TabId, Trip } from './types';
 import { HomeView } from './components/HomeView';
 import { TripView } from './components/TripView';
 import { KharchView } from './components/KharchView';
 import { MonthsView } from './components/MonthsView';
 import { MoreView } from './components/MoreView';
+
+export type DriveSyncStatus =
+  | 'off'
+  | 'synced'
+  | 'syncing'
+  | 'needs_reconnect'
+  | 'offline'
+  | 'error';
 
 const NAV_ITEMS: { id: TabId; icon: string; label: string }[] = [
   { id: 'Home', icon: '🏠', label: 'Home' },
@@ -23,6 +38,11 @@ export function App() {
   const [tab, setTab] = useState<TabId>('Home');
   const [editingTrip, setEditingTrip] = useState<Trip | null>(null);
   const [phonePreview, setPhonePreview] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<DriveSyncStatus>('off');
+  const [syncError, setSyncError] = useState('');
+
+  const syncTimerRef = useRef<number | null>(null);
+  const hasMountedDataRef = useRef(false);
 
   useEffect(() => {
     void initializeDatabase().then(() => setReady(true));
@@ -42,6 +62,124 @@ export function App() {
       root.setAttribute('data-theme', mode);
     }
   }, [settings?.theme]);
+
+  const performDriveUpload = useCallback(async (interactiveIfExpired = false): Promise<boolean> => {
+    const current = (await db.settings.get('default')) ?? DEFAULT_SETTINGS;
+    if (!current.driveAutoSync && !interactiveIfExpired) {
+      setSyncStatus('off');
+      return false;
+    }
+
+    if (!navigator.onLine) {
+      setSyncStatus('offline');
+      return false;
+    }
+
+    let token = getValidCachedToken();
+    if (!token && interactiveIfExpired && current.googleClientId) {
+      try {
+        token = await requestDriveAccessToken(current.googleClientId, false);
+      } catch {
+        token = await requestDriveAccessToken(current.googleClientId, true);
+      }
+    }
+
+    if (!token) {
+      setSyncStatus('needs_reconnect');
+      return false;
+    }
+
+    try {
+      setSyncStatus('syncing');
+      setSyncError('');
+      const payload = await buildBackupPayload();
+      const res = await uploadBackupToDrive(
+        token,
+        payload,
+        current.driveFolderId,
+        current.driveFileId
+      );
+      await db.settings.put({
+        ...current,
+        id: 'default',
+        driveFolderId: res.folderId,
+        driveFileId: res.fileId,
+        lastDriveSyncAt: res.modifiedTime,
+        lastBackupAt: res.modifiedTime
+      });
+      setSyncStatus('synced');
+      return true;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg === 'AUTH_EXPIRED') {
+        setSyncStatus('needs_reconnect');
+      } else {
+        setSyncStatus('error');
+        setSyncError(msg);
+      }
+      return false;
+    }
+  }, []);
+
+  // Debounced background auto-sync whenever trips, costs, or docs change
+  const dataFingerprint = JSON.stringify({
+    t: trips.length,
+    c: costs.length,
+    d: docs.length,
+    ts: trips.map((x) => `${x.id}:${x.status}:${x.received}:${x.charge}`).join(','),
+    cs: costs.map((x) => `${x.id}:${x.amount}`).join(','),
+    ds: docs.map((x) => `${x.id}:${x.date}`).join(',')
+  });
+
+  useEffect(() => {
+    if (!ready) return;
+    if (!hasMountedDataRef.current) {
+      hasMountedDataRef.current = true;
+      if (settings?.driveAutoSync) {
+        setSyncStatus(getValidCachedToken() ? 'synced' : 'needs_reconnect');
+      } else {
+        setSyncStatus('off');
+      }
+      return;
+    }
+
+    if (!settings?.driveAutoSync) {
+      setSyncStatus('off');
+      return;
+    }
+
+    if (syncTimerRef.current) {
+      window.clearTimeout(syncTimerRef.current);
+    }
+
+    syncTimerRef.current = window.setTimeout(() => {
+      void performDriveUpload(false);
+    }, 1800);
+
+    return () => {
+      if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
+    };
+  }, [ready, dataFingerprint, settings?.driveAutoSync, performDriveUpload]);
+
+  // Retry sync automatically when internet returns
+  useEffect(() => {
+    const onOnline = () => {
+      if (settings?.driveAutoSync) {
+        void performDriveUpload(false);
+      }
+    };
+    const onOffline = () => {
+      if (settings?.driveAutoSync) {
+        setSyncStatus('offline');
+      }
+    };
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, [settings?.driveAutoSync, performDriveUpload]);
 
   const navigateTo = (nextTab: TabId) => {
     setTab(nextTab);
@@ -113,6 +251,18 @@ export function App() {
     await db.settings.put({ ...current, ...patch, id: 'default' });
   };
 
+  const handleDisconnectDrive = async () => {
+    clearCachedToken();
+    await handleUpdateSettings({
+      driveAutoSync: false,
+      driveEmail: '',
+      driveFileId: '',
+      driveFolderId: ''
+    });
+    setSyncStatus('off');
+    setSyncError('');
+  };
+
   if (!ready) {
     return (
       <main className="max-w-[540px] mx-auto px-3.5 py-8 text-center">
@@ -125,6 +275,47 @@ export function App() {
       </main>
     );
   }
+
+  const renderSyncPill = () => {
+    if (!settings?.driveAutoSync) return null;
+    if (syncStatus === 'syncing') {
+      return (
+        <span className="gh-btn text-xs py-1 px-2.5" style={{ color: 'var(--mut)' }}>
+          <RefreshCw size={12} className="animate-spin" /> Syncing Drive...
+        </span>
+      );
+    }
+    if (syncStatus === 'synced') {
+      return (
+        <button
+          type="button"
+          className="gh-btn text-xs py-1 px-2.5"
+          style={{ color: 'var(--good)' }}
+          onClick={() => void performDriveUpload(true)}
+          title="Synced to Google Drive — click to sync again"
+        >
+          <Cloud size={13} /> Drive synced
+        </button>
+      );
+    }
+    if (syncStatus === 'offline') {
+      return (
+        <span className="gh-btn text-xs py-1 px-2.5" style={{ color: 'var(--mut)' }}>
+          <CloudOff size={13} /> Offline (will sync online)
+        </span>
+      );
+    }
+    return (
+      <button
+        type="button"
+        className="gh-btn text-xs py-1 px-2.5"
+        style={{ borderColor: 'var(--bad)', color: 'var(--bad)' }}
+        onClick={() => void performDriveUpload(true)}
+      >
+        <Cloud size={13} /> {syncStatus === 'error' ? 'Drive sync retry' : 'Reconnect Drive'}
+      </button>
+    );
+  };
 
   const content = (
     <>
@@ -176,6 +367,11 @@ export function App() {
           costs={costs}
           docs={docs}
           settings={settings ?? DEFAULT_SETTINGS}
+          syncStatus={syncStatus}
+          syncError={syncError}
+          onSyncNow={() => performDriveUpload(true)}
+          onSetSyncStatus={setSyncStatus}
+          onDisconnectDrive={handleDisconnectDrive}
           onAddDoc={handleAddDoc}
           onDeleteDoc={handleDeleteDoc}
           onRenewDoc={handleRenewDoc}
@@ -228,15 +424,18 @@ export function App() {
 
   return (
     <div className="min-h-screen">
-      {/* Desktop-only Android Phone Frame Toggle */}
-      <div className="hidden md:flex justify-end max-w-[540px] mx-auto px-3.5 pt-2">
-        <button
-          type="button"
-          className={`gh-btn text-xs py-1 px-3 ${phonePreview ? 'gh-btn-main' : ''}`}
-          onClick={() => setPhonePreview((v) => !v)}
-        >
-          <Smartphone size={14} /> {phonePreview ? 'Exit Android Phone View' : 'Android Phone View'}
-        </button>
+      {/* Top status bar for Drive Sync + Desktop Android Phone View toggle */}
+      <div className="flex items-center justify-between gap-2 max-w-[540px] mx-auto px-3.5 pt-2 empty:hidden">
+        <div>{renderSyncPill()}</div>
+        <div className="hidden md:block">
+          <button
+            type="button"
+            className={`gh-btn text-xs py-1 px-3 ${phonePreview ? 'gh-btn-main' : ''}`}
+            onClick={() => setPhonePreview((v) => !v)}
+          >
+            <Smartphone size={14} /> {phonePreview ? 'Exit Android Phone View' : 'Android Phone View'}
+          </button>
+        </div>
       </div>
 
       {phonePreview ? (

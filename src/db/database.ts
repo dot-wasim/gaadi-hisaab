@@ -43,7 +43,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   vehicleNumber: 'JH 01 AB 4821',
   vehicleName: 'Swift Dzire Tour',
   ownerName: '',
-  theme: 'auto'
+  theme: 'auto',
+  googleClientId: import.meta.env.VITE_GOOGLE_CLIENT_ID || '',
+  driveAutoSync: false
 };
 
 export function normalizeTrip(raw: Partial<Trip>): Trip {
