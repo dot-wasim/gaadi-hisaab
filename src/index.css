@@ -1,0 +1,272 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+  --bg: #f3f5f4;
+  --card: #ffffff;
+  --ink: #17211f;
+  --mut: #5b6865;
+  --line: #d5dcda;
+  --plate: #f5c400;
+  --on: #17211f;
+  --good: #0f7a4f;
+  --bad: #b3261e;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --bg: #111817;
+    --card: #1a2422;
+    --ink: #edf2f0;
+    --mut: #9dada9;
+    --line: #31403d;
+    --good: #54cf98;
+    --bad: #ff8a80;
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #111817;
+  --card: #1a2422;
+  --ink: #edf2f0;
+  --mut: #9dada9;
+  --line: #31403d;
+  --good: #54cf98;
+  --bad: #ff8a80;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: 'Mukta', system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+h1,
+h2,
+h3,
+.plate,
+.font-display,
+button {
+  font-family: 'Baloo 2', system-ui, sans-serif;
+}
+
+.section-heading {
+  font-size: 1.25rem;
+  font-weight: 800;
+  border-left: 8px solid var(--plate);
+  padding-left: 10px;
+  line-height: 1.2;
+  margin: 22px 0 10px;
+}
+
+.card-box {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.hero {
+  background: #202a30;
+  color: #ffffff;
+  border-radius: 22px;
+  overflow: hidden;
+  text-align: center;
+  padding-top: 14px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.14);
+}
+
+.plate {
+  display: inline-block;
+  min-width: 74%;
+  background: var(--plate);
+  color: var(--on);
+  border: 3px solid var(--on);
+  border-radius: 12px;
+  padding: 10px 16px;
+  margin-top: 6px;
+  box-shadow: 0 5px 0 rgba(0, 0, 0, 0.4);
+  line-height: 1.15;
+  text-align: center;
+}
+
+.plate-amount {
+  display: block;
+  font-size: 2.35rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.meter {
+  margin: 14px 18px 0;
+  height: 10px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.17);
+  overflow: hidden;
+}
+
+.meter-fill {
+  display: block;
+  height: 100%;
+  background: var(--plate);
+  transition: width 350ms ease;
+}
+
+.road {
+  position: relative;
+  height: 62px;
+  margin-top: 6px;
+}
+
+.road::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 8px;
+  height: 4px;
+  background: repeating-linear-gradient(90deg, #ffffff 0 22px, transparent 22px 40px);
+  animation: drive 0.7s linear infinite;
+}
+
+.road svg {
+  position: absolute;
+  bottom: 12px;
+  left: calc(50% - 45px);
+  width: 90px;
+}
+
+@keyframes drive {
+  to {
+    background-position: -40px 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .road::after {
+    animation: none;
+  }
+}
+
+.trip-card-done {
+  border-left: 7px solid var(--good);
+}
+
+.trip-card-booked {
+  border-left: 7px dashed var(--plate);
+}
+
+.route-line {
+  position: relative;
+  padding-left: 22px;
+  margin-bottom: 6px;
+  font-size: 1.08rem;
+}
+
+.route-line::before {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 13px;
+  bottom: 13px;
+  border-left: 2px dashed var(--mut);
+}
+
+.route-point {
+  display: block;
+  font-family: 'Baloo 2', system-ui, sans-serif;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.route-point-from::before {
+  content: '';
+  position: absolute;
+  left: 1px;
+  width: 12px;
+  height: 12px;
+  margin-top: 7px;
+  border-radius: 50%;
+  background: var(--good);
+}
+
+.route-point-to::before {
+  content: '';
+  position: absolute;
+  left: 1px;
+  width: 12px;
+  height: 12px;
+  margin-top: 7px;
+  border-radius: 2px;
+  background: var(--bad);
+}
+
+.gh-input {
+  width: 100%;
+  font: inherit;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  transition: border-color 150ms ease;
+}
+
+.gh-input:focus {
+  outline: 2px solid var(--plate);
+  outline-offset: 1px;
+}
+
+.gh-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-family: 'Baloo 2', system-ui, sans-serif;
+  font-size: 0.94rem;
+  font-weight: 600;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  cursor: pointer;
+  transition: transform 100ms ease, opacity 150ms ease;
+}
+
+.gh-btn:active {
+  transform: scale(0.97);
+}
+
+.gh-btn-main {
+  background: var(--plate);
+  color: var(--on);
+  border-color: var(--on);
+  font-weight: 800;
+}
+
+.month-bar {
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--good), var(--plate));
+  margin: 8px 0;
+  transition: width 350ms ease;
+}
