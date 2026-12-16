@@ -3,8 +3,8 @@ import QRCode from 'qrcode';
 import { Download, Globe, QrCode, Smartphone } from 'lucide-react';
 import { downloadFile } from '../services/backupService';
 
-const DEFAULT_GITHUB_PAGES_URL = 'https://mr-wasim-max.github.io/gaadi-hisaab/';
-const DEFAULT_GITHUB_RELEASE_URL = 'https://github.com/mr-wasim-max/gaadi-hisaab/releases/latest';
+const DEFAULT_GITHUB_PAGES_URL = 'https://dot-wasim.github.io/gaadi-hisaab/';
+const DEFAULT_GITHUB_RELEASE_URL = 'https://github.com/dot-wasim/gaadi-hisaab/releases/latest';
 const DEFAULT_WIFI_URL = 'http://192.168.1.38:3130/';
 
 export const QrShareCard: React.FC = () => {
