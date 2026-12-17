@@ -1,9 +1,21 @@
-const CACHE_NAME = 'gaadi-hisaab-v1';
+const CACHE_NAME = 'gaadi-hisaab-v2';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(['/', '/index.html', '/manifest.webmanifest', '/taxi-icon.svg']))
+    caches
+      .open(CACHE_NAME)
+      .then((cache) =>
+        cache.addAll([
+          './',
+          './index.html',
+          './manifest.webmanifest',
+          './taxi-icon.svg',
+          './icon-192.png',
+          './icon-512.png',
+          './apple-touch-icon.png'
+        ])
+      )
   );
 });
 

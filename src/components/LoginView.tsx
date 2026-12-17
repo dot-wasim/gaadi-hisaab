@@ -13,6 +13,7 @@ import {
 } from '../services/googleDriveService';
 import { AppSettings, GaadiBackupPayload } from '../types';
 import { formatNiceDate } from '../utils/format';
+import { BrandLogo } from './BrandLogo';
 
 interface LoginViewProps {
   settings: AppSettings;
@@ -267,8 +268,11 @@ export const LoginView: React.FC<LoginViewProps> = ({
       <div>
         {/* Taxi Hero */}
         <div className="hero">
-          <div className="text-xs uppercase tracking-wider opacity-80">
-            Cab &amp; Rental Ledger
+          <div className="flex items-center justify-center gap-2 mb-1">
+            <BrandLogo size={36} className="rounded-xl shadow" />
+            <span className="text-xs uppercase tracking-wider opacity-85">
+              Cab &amp; Rental Ledger
+            </span>
           </div>
           <div className="plate">
             <span className="plate-amount" style={{ fontSize: '1.85rem' }}>

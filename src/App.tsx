@@ -17,6 +17,7 @@ import { KharchView } from './components/KharchView';
 import { MonthsView } from './components/MonthsView';
 import { MoreView } from './components/MoreView';
 import { LoginView } from './components/LoginView';
+import { BrandLogo } from './components/BrandLogo';
 
 export type DriveSyncStatus =
   | 'off'
@@ -464,10 +465,36 @@ export function App() {
 
   return (
     <div className="min-h-screen">
-      {/* Top status bar for Drive Sync + Desktop Android Phone View toggle */}
-      <div className="flex items-center justify-between gap-2 max-w-[540px] mx-auto px-3.5 pt-2 empty:hidden">
-        <div>{!showLoginScreen && renderSyncPill()}</div>
-        <div className="hidden md:block">
+      {/* Top Brand Header + Drive Sync + Desktop Android Phone View toggle */}
+      {!showLoginScreen && (
+        <header className="flex items-center justify-between gap-2 max-w-[540px] mx-auto px-3.5 pt-2.5 pb-0.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <BrandLogo size={38} className="rounded-xl shrink-0 shadow-sm" />
+            <div className="min-w-0">
+              <div className="font-display font-extrabold text-[1.08rem] leading-none truncate">
+                Gaadi Hisaab
+              </div>
+              <div className="text-[0.72rem] truncate mt-0.5" style={{ color: 'var(--mut)' }}>
+                {settings?.vehicleNumber || 'Cab & Rental Ledger'}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {renderSyncPill()}
+            <button
+              type="button"
+              className={`hidden md:inline-flex gh-btn text-xs py-1 px-2.5 ${phonePreview ? 'gh-btn-main' : ''}`}
+              onClick={() => setPhonePreview((v) => !v)}
+            >
+              <Smartphone size={14} /> {phonePreview ? 'Exit Phone' : 'Phone View'}
+            </button>
+          </div>
+        </header>
+      )}
+
+      {showLoginScreen && (
+        <div className="hidden md:flex justify-end max-w-[540px] mx-auto px-3.5 pt-2">
           <button
             type="button"
             className={`gh-btn text-xs py-1 px-3 ${phonePreview ? 'gh-btn-main' : ''}`}
@@ -476,7 +503,7 @@ export function App() {
             <Smartphone size={14} /> {phonePreview ? 'Exit Android Phone View' : 'Android Phone View'}
           </button>
         </div>
-      </div>
+      )}
 
       {phonePreview ? (
         <div className="hidden md:flex justify-center py-4 px-4">
