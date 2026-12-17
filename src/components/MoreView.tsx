@@ -1,19 +1,14 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
-  Check,
   Cloud,
-  Copy,
   Database,
   Download,
   FileSpreadsheet,
-  FolderSync,
   LogOut,
-  MessageCircle,
   Printer,
   RefreshCw,
   RotateCcw,
-  Trash2,
-  Upload
+  Trash2
 } from 'lucide-react';
 import type { DriveSyncStatus } from '../App';
 import {
@@ -27,15 +22,10 @@ import {
 } from '../types';
 import { currentMonthISO, daysUntilDate, formatNiceDate, makeUid } from '../utils/format';
 import {
-  buildBackupPayload,
   exportCostsCSV,
   exportTripsCSV,
-  markLastBackupNow,
-  openPrintableStatement,
-  restoreFromBackupText,
-  saveBackupToDriveOrDownload
+  openPrintableStatement
 } from '../services/backupService';
-import { buildWhatsAppLink } from '../services/whatsappService';
 
 interface MoreViewProps {
   trips: Trip[];
@@ -75,15 +65,9 @@ export const MoreView: React.FC<MoreViewProps> = ({
   const [dnote, setDnote] = useState('');
   const [docError, setDocError] = useState('');
 
-  const [backupText, setBackupText] = useState('');
-  const [backupStatus, setBackupStatus] = useState('');
-  const [confirmRestore, setConfirmRestore] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [confirmDocId, setConfirmDocId] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
   const [syncingNow, setSyncingNow] = useState(false);
-
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleAddDoc = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -100,71 +84,6 @@ export const MoreView: React.FC<MoreViewProps> = ({
     });
     setDdate('');
     setDnote('');
-  };
-
-  const handleSaveToDrive = async () => {
-    const res = await saveBackupToDriveOrDownload();
-    if (res.mode === 'cancelled') return;
-    setBackupStatus(
-      res.mode === 'picker'
-        ? `Saved ${res.filename} to your chosen folder.`
-        : `Downloaded ${res.filename} to your device.`
-    );
-  };
-
-  const handleCopyBackup = async () => {
-    const payload = await buildBackupPayload();
-    const json = JSON.stringify(payload);
-    setBackupText(json);
-
-    if (navigator.clipboard?.writeText) {
-      try {
-        await navigator.clipboard.writeText(json);
-        await markLastBackupNow();
-        setCopied(true);
-        setBackupStatus('Backup copied to clipboard — paste it to yourself on WhatsApp or Notes.');
-        setTimeout(() => setCopied(false), 2500);
-        return;
-      } catch {
-        // Fallback below
-      }
-    }
-    setBackupStatus('Backup text filled below — select and copy it.');
-  };
-
-  const handleWhatsAppSelfBackup = async () => {
-    const payload = await buildBackupPayload();
-    const summary = [
-      `Gaadi Hisaab Backup (${new Date().toLocaleDateString('en-IN')})`,
-      `Vehicle: ${settings.vehicleNumber || 'My Cab'}`,
-      `Trips: ${payload.trips.length} | Kharch: ${payload.costs.length} | Docs: ${payload.docs.length}`,
-      '',
-      JSON.stringify(payload)
-    ].join('\n');
-    const url = buildWhatsAppLink('', summary);
-    window.open(url, '_blank', 'noopener,noreferrer');
-    await markLastBackupNow();
-  };
-
-  const handleRestoreText = async () => {
-    if (!confirmRestore) {
-      setConfirmRestore(true);
-      setTimeout(() => setConfirmRestore(false), 3000);
-      return;
-    }
-    setConfirmRestore(false);
-    const res = await restoreFromBackupText(backupText.trim());
-    setBackupStatus(res.message);
-  };
-
-  const handleFileImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const text = await file.text();
-    setBackupText(text);
-    const res = await restoreFromBackupText(text);
-    setBackupStatus(res.message);
-    e.target.value = '';
   };
 
   const sortedDocs = [...docs].sort((a, b) => a.date.localeCompare(b.date));
@@ -275,76 +194,6 @@ export const MoreView: React.FC<MoreViewProps> = ({
         })}
       </div>
 
-      {/* Offline File & WhatsApp Backup */}
-      <h2 className="section-heading">Manual File &amp; WhatsApp Backup</h2>
-      <div className="card-box space-y-2.5">
-        <p className="text-sm m-0" style={{ color: 'var(--mut)' }}>
-          Export a <code>.json</code> file directly to your phone or send a backup text to yourself
-          on WhatsApp anytime.
-          {settings.lastBackupAt ? (
-            <span className="block mt-1 font-semibold" style={{ color: 'var(--good)' }}>
-              Last backup: {new Date(settings.lastBackupAt).toLocaleString('en-IN')}
-            </span>
-          ) : null}
-        </p>
-
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className="gh-btn gh-btn-main" onClick={() => void handleSaveToDrive()}>
-            <FolderSync size={15} /> Save .json File
-          </button>
-          <button
-            type="button"
-            className="gh-btn"
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <Upload size={15} /> Import .json
-          </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json,application/json"
-            className="hidden"
-            onChange={(e) => void handleFileImport(e)}
-          />
-          <button type="button" className="gh-btn" onClick={() => void handleCopyBackup()}>
-            {copied ? <Check size={15} /> : <Copy size={15} />}
-            {copied ? 'Backup copied' : 'Copy backup'}
-          </button>
-          <button type="button" className="gh-btn" onClick={() => void handleWhatsAppSelfBackup()}>
-            <MessageCircle size={15} /> WhatsApp backup
-          </button>
-        </div>
-
-        <div>
-          <label className="block text-sm mb-1" style={{ color: 'var(--mut)' }} htmlFor="bk-text">
-            Backup text (for paste restore)
-          </label>
-          <textarea
-            id="bk-text"
-            rows={4}
-            className="gh-input text-xs font-mono"
-            placeholder="Paste backup JSON here..."
-            value={backupText}
-            onChange={(e) => setBackupText(e.target.value)}
-          />
-        </div>
-
-        <button
-          type="button"
-          className="gh-btn"
-          style={confirmRestore ? { borderColor: 'var(--bad)', color: 'var(--bad)' } : undefined}
-          onClick={() => void handleRestoreText()}
-        >
-          {confirmRestore ? 'Tap again to replace all data' : 'Restore from text'}
-        </button>
-
-        {backupStatus && (
-          <p className="text-sm font-semibold m-0" style={{ color: 'var(--good)' }} role="status">
-            {backupStatus}
-          </p>
-        )}
-      </div>
-
       {/* Outputs: Statements & CSV */}
       <h2 className="section-heading">Reports &amp; Outputs</h2>
       <div className="card-box flex flex-wrap gap-2">
@@ -433,7 +282,6 @@ export const MoreView: React.FC<MoreViewProps> = ({
           </div>
         </div>
 
-        {/* Simple account status row (no technical Client ID or setup guide) */}
         <div
           className="pt-2.5 mt-1 border-t flex flex-wrap items-center justify-between gap-2"
           style={{ borderColor: 'var(--line)' }}
