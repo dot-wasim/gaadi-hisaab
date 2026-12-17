@@ -328,6 +328,7 @@ export function App() {
         className="gh-btn text-xs py-1 px-2.5"
         style={{ borderColor: 'var(--bad)', color: 'var(--bad)' }}
         onClick={() => void performDriveUpload(true)}
+        title={syncError || 'Tap to reconnect Google Drive'}
       >
         <Cloud size={13} /> {syncStatus === 'error' ? 'Drive sync retry' : 'Reconnect Drive'}
       </button>
@@ -385,9 +386,10 @@ export function App() {
           docs={docs}
           settings={settings ?? DEFAULT_SETTINGS}
           syncStatus={syncStatus}
-          syncError={syncError}
           onSyncNow={() => performDriveUpload(true)}
-          onSetSyncStatus={setSyncStatus}
+          onOpenLogin={async () => {
+            await handleUpdateSettings({ skippedLogin: false });
+          }}
           onDisconnectDrive={handleDisconnectDrive}
           onAddDoc={handleAddDoc}
           onDeleteDoc={handleDeleteDoc}

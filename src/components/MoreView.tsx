@@ -1,16 +1,13 @@
 import React, { useRef, useState } from 'react';
 import {
   Check,
-  ChevronDown,
-  ChevronUp,
   Cloud,
-  CloudOff,
   Copy,
   Database,
   Download,
   FileSpreadsheet,
   FolderSync,
-  HelpCircle,
+  LogOut,
   MessageCircle,
   Printer,
   RefreshCw,
@@ -25,7 +22,6 @@ import {
   DOC_TYPES,
   DocReminder,
   DocType,
-  GaadiBackupPayload,
   ThemeMode,
   Trip
 } from '../types';
@@ -39,18 +35,7 @@ import {
   restoreFromBackupText,
   saveBackupToDriveOrDownload
 } from '../services/backupService';
-import {
-  downloadBackupFromDrive,
-  fetchGoogleUserEmail,
-  findBackupFile,
-  findOrCreateDriveFolder,
-  getValidCachedToken,
-  mergeBackupIntoLocal,
-  requestDriveAccessToken,
-  uploadBackupToDrive
-} from '../services/googleDriveService';
 import { buildWhatsAppLink } from '../services/whatsappService';
-import { QrShareCard } from './QrShareCard';
 
 interface MoreViewProps {
   trips: Trip[];
@@ -58,9 +43,8 @@ interface MoreViewProps {
   docs: DocReminder[];
   settings: AppSettings;
   syncStatus: DriveSyncStatus;
-  syncError: string;
   onSyncNow: () => Promise<boolean>;
-  onSetSyncStatus: (status: DriveSyncStatus) => void;
+  onOpenLogin: () => Promise<void>;
   onDisconnectDrive: () => Promise<void>;
   onAddDoc: (doc: DocReminder) => Promise<void>;
   onDeleteDoc: (id: string) => Promise<void>;
@@ -76,9 +60,8 @@ export const MoreView: React.FC<MoreViewProps> = ({
   docs,
   settings,
   syncStatus,
-  syncError,
   onSyncNow,
-  onSetSyncStatus,
+  onOpenLogin,
   onDisconnectDrive,
   onAddDoc,
   onDeleteDoc,
@@ -98,20 +81,9 @@ export const MoreView: React.FC<MoreViewProps> = ({
   const [confirmClear, setConfirmClear] = useState(false);
   const [confirmDocId, setConfirmDocId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-
-  const [driveBusy, setDriveBusy] = useState(false);
-  const [driveMsg, setDriveMsg] = useState('');
-  const [showDriveHelp, setShowDriveHelp] = useState(false);
-  const [showAdvancedClientId, setShowAdvancedClientId] = useState(!settings.googleClientId);
-  const [pendingCloudBackup, setPendingCloudBackup] = useState<{
-    payload: GaadiBackupPayload;
-    folderId: string;
-    fileId: string;
-    modifiedTime?: string;
-  } | null>(null);
+  const [syncingNow, setSyncingNow] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const currentOrigin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3130';
 
   const handleAddDoc = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -130,187 +102,13 @@ export const MoreView: React.FC<MoreViewProps> = ({
     setDnote('');
   };
 
-  const handleConnectDrive = async () => {
-    const clientId = (settings.googleClientId || '').trim();
-    if (!clientId) {
-      setShowDriveHelp(true);
-      setDriveMsg('Paste your free Google OAuth Client ID first (steps below).');
-      return;
-    }
-
-    try {
-      setDriveBusy(true);
-      setDriveMsg('Opening Google sign-in...');
-      onSetSyncStatus('syncing');
-
-      const token = await requestDriveAccessToken(clientId, true);
-      const email = await fetchGoogleUserEmail(token);
-      const folderId = await findOrCreateDriveFolder(token, settings.driveFolderId);
-      const existingFile = await findBackupFile(token, folderId);
-
-      const localCount = trips.length + costs.length + docs.length;
-
-      if (existingFile) {
-        const cloudPayload = await downloadBackupFromDrive(token, existingFile.id);
-        const cloudCount =
-          (cloudPayload.trips?.length || 0) +
-          (cloudPayload.costs?.length || 0) +
-          (cloudPayload.docs?.length || 0);
-
-        if (localCount === 0 && cloudCount > 0) {
-          const restored = await restoreFromBackupText(JSON.stringify(cloudPayload));
-          await onUpdateSettings({
-            driveAutoSync: true,
-            driveEmail: email,
-            driveFolderId: folderId,
-            driveFileId: existingFile.id,
-            lastDriveSyncAt: existingFile.modifiedTime || new Date().toISOString()
-          });
-          onSetSyncStatus('synced');
-          setDriveMsg(`Connected${email ? ` (${email})` : ''}! ${restored.message}`);
-          return;
-        }
-
-        if (localCount > 0 && cloudCount > 0) {
-          await onUpdateSettings({
-            driveAutoSync: true,
-            driveEmail: email,
-            driveFolderId: folderId,
-            driveFileId: existingFile.id
-          });
-          setPendingCloudBackup({
-            payload: cloudPayload,
-            folderId,
-            fileId: existingFile.id,
-            modifiedTime: existingFile.modifiedTime
-          });
-          setDriveMsg(
-            `Found existing Drive backup (${cloudPayload.trips?.length || 0} trips). Choose how to sync below.`
-          );
-          onSetSyncStatus('synced');
-          return;
-        }
-      }
-
-      // Otherwise upload current local data immediately
-      const payload = await buildBackupPayload();
-      const uploaded = await uploadBackupToDrive(token, payload, folderId, existingFile?.id);
-      await onUpdateSettings({
-        driveAutoSync: true,
-        driveEmail: email,
-        driveFolderId: uploaded.folderId,
-        driveFileId: uploaded.fileId,
-        lastDriveSyncAt: uploaded.modifiedTime,
-        lastBackupAt: uploaded.modifiedTime
-      });
-      onSetSyncStatus('synced');
-      setDriveMsg(
-        `Connected${email ? ` (${email})` : ''} & auto-sync is ON! Saved to Drive folder "Gaadi Hisaab".`
-      );
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      onSetSyncStatus('error');
-      setDriveMsg(msg);
-    } finally {
-      setDriveBusy(false);
-    }
-  };
-
-  const handleResolveConflict = async (choice: 'merge' | 'restore_cloud' | 'push_local') => {
-    if (!pendingCloudBackup) return;
-    try {
-      setDriveBusy(true);
-      let token = getValidCachedToken();
-      if (!token && settings.googleClientId) {
-        token = await requestDriveAccessToken(settings.googleClientId, true);
-      }
-      if (!token) throw new Error('Reconnect Google Drive to complete.');
-
-      if (choice === 'merge') {
-        const res = await mergeBackupIntoLocal(pendingCloudBackup.payload);
-        const mergedPayload = await buildBackupPayload();
-        const uploaded = await uploadBackupToDrive(
-          token,
-          mergedPayload,
-          pendingCloudBackup.folderId,
-          pendingCloudBackup.fileId
-        );
-        await onUpdateSettings({
-          lastDriveSyncAt: uploaded.modifiedTime,
-          lastBackupAt: uploaded.modifiedTime
-        });
-        setDriveMsg(
-          `Merged! Added ${res.addedTrips} trips, ${res.addedCosts} expenses, ${res.addedDocs} docs and synced back to Drive.`
-        );
-      } else if (choice === 'restore_cloud') {
-        const res = await restoreFromBackupText(JSON.stringify(pendingCloudBackup.payload));
-        await onUpdateSettings({
-          lastDriveSyncAt: pendingCloudBackup.modifiedTime || new Date().toISOString()
-        });
-        setDriveMsg(`Restored from Drive: ${res.message}`);
-      } else {
-        const localPayload = await buildBackupPayload();
-        const uploaded = await uploadBackupToDrive(
-          token,
-          localPayload,
-          pendingCloudBackup.folderId,
-          pendingCloudBackup.fileId
-        );
-        await onUpdateSettings({
-          lastDriveSyncAt: uploaded.modifiedTime,
-          lastBackupAt: uploaded.modifiedTime
-        });
-        setDriveMsg('Uploaded this phone’s data to Google Drive.');
-      }
-
-      setPendingCloudBackup(null);
-      onSetSyncStatus('synced');
-    } catch (err) {
-      setDriveMsg(err instanceof Error ? err.message : String(err));
-    } finally {
-      setDriveBusy(false);
-    }
-  };
-
-  const handleRestoreFromDriveNow = async () => {
-    const clientId = (settings.googleClientId || '').trim();
-    if (!clientId) {
-      setDriveMsg('Enter your Google OAuth Client ID first.');
-      return;
-    }
-    try {
-      setDriveBusy(true);
-      const token = getValidCachedToken() || (await requestDriveAccessToken(clientId, true));
-      const folderId = await findOrCreateDriveFolder(token, settings.driveFolderId);
-      const file = await findBackupFile(token, folderId);
-      if (!file) {
-        setDriveMsg('No backup file found in your "Gaadi Hisaab" Google Drive folder yet.');
-        return;
-      }
-      const cloudPayload = await downloadBackupFromDrive(token, file.id);
-      setPendingCloudBackup({
-        payload: cloudPayload,
-        folderId,
-        fileId: file.id,
-        modifiedTime: file.modifiedTime
-      });
-      setDriveMsg(
-        `Downloaded Drive backup (${cloudPayload.trips?.length || 0} trips). Choose Merge or Replace below.`
-      );
-    } catch (err) {
-      setDriveMsg(err instanceof Error ? err.message : String(err));
-    } finally {
-      setDriveBusy(false);
-    }
-  };
-
   const handleSaveToDrive = async () => {
     const res = await saveBackupToDriveOrDownload();
     if (res.mode === 'cancelled') return;
     setBackupStatus(
       res.mode === 'picker'
-        ? `Saved ${res.filename} to your chosen folder/Drive.`
-        : `Downloaded ${res.filename} — upload or move it into your Google Drive folder.`
+        ? `Saved ${res.filename} to your chosen folder.`
+        : `Downloaded ${res.filename} to your device.`
     );
   };
 
@@ -373,198 +171,6 @@ export const MoreView: React.FC<MoreViewProps> = ({
 
   return (
     <div>
-      {/* Google Drive Auto-Sync (100% Free) */}
-      <h2 className="section-heading">Google Drive Auto-Sync (Free)</h2>
-      <div className="card-box space-y-3">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <div className="font-display font-bold text-base flex items-center gap-1.5">
-              {settings.driveAutoSync ? (
-                <Cloud size={18} style={{ color: 'var(--good)' }} />
-              ) : (
-                <CloudOff size={18} style={{ color: 'var(--mut)' }} />
-              )}
-              {settings.driveAutoSync
-                ? settings.driveEmail
-                  ? `Connected: ${settings.driveEmail}`
-                  : 'Google Drive Connected'
-                : 'Auto-Sync Not Connected'}
-            </div>
-            <div className="text-xs mt-0.5" style={{ color: 'var(--mut)' }}>
-              Automatically saves every trip, kharch, and reminder to your own 15 GB Google Drive
-              (folder: <code>Gaadi Hisaab</code>). Works offline and syncs when internet returns.
-            </div>
-            {settings.lastDriveSyncAt ? (
-              <div className="text-xs font-semibold mt-1" style={{ color: 'var(--good)' }}>
-                Last synced: {new Date(settings.lastDriveSyncAt).toLocaleString('en-IN')}
-              </div>
-            ) : null}
-          </div>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            disabled={driveBusy}
-            className="gh-btn gh-btn-main"
-            onClick={() => void handleConnectDrive()}
-          >
-            <Cloud size={15} />
-            {driveBusy
-              ? 'Connecting...'
-              : settings.driveAutoSync
-                ? syncStatus === 'needs_reconnect'
-                  ? 'Reconnect Google Drive'
-                  : 'Switch Google Account'
-                : 'Sign in with Google'}
-          </button>
-
-          {settings.driveAutoSync && (
-            <>
-              <button
-                type="button"
-                disabled={driveBusy}
-                className="gh-btn"
-                onClick={async () => {
-                  setDriveBusy(true);
-                  const ok = await onSyncNow();
-                  setDriveBusy(false);
-                  setDriveMsg(ok ? 'Synced latest data to Google Drive.' : 'Could not sync yet.');
-                }}
-              >
-                <RefreshCw size={14} /> Sync Now
-              </button>
-              <button
-                type="button"
-                disabled={driveBusy}
-                className="gh-btn"
-                onClick={() => void handleRestoreFromDriveNow()}
-              >
-                <Download size={14} /> Restore from Drive
-              </button>
-              <button
-                type="button"
-                disabled={driveBusy}
-                className="gh-btn"
-                onClick={() => void onDisconnectDrive()}
-              >
-                Sign out
-              </button>
-            </>
-          )}
-        </div>
-
-        {pendingCloudBackup && (
-          <div className="p-3 rounded-xl border space-y-2" style={{ borderColor: 'var(--plate)' }}>
-            <div className="text-sm font-bold">
-              Choose how to handle existing Google Drive backup (
-              {pendingCloudBackup.payload.trips?.length || 0} trips):
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                className="gh-btn gh-btn-main text-xs"
-                onClick={() => void handleResolveConflict('merge')}
-              >
-                Merge Both (Recommended)
-              </button>
-              <button
-                type="button"
-                className="gh-btn text-xs"
-                onClick={() => void handleResolveConflict('restore_cloud')}
-              >
-                Use Drive Backup (Replace Phone)
-              </button>
-              <button
-                type="button"
-                className="gh-btn text-xs"
-                onClick={() => void handleResolveConflict('push_local')}
-              >
-                Overwrite Drive with Phone
-              </button>
-            </div>
-          </div>
-        )}
-
-        {(driveMsg || syncError) && (
-          <p
-            className="text-xs font-semibold m-0"
-            style={{ color: syncStatus === 'error' ? 'var(--bad)' : 'var(--good)' }}
-            role="status"
-          >
-            {driveMsg || syncError}
-          </p>
-        )}
-
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            className="gh-btn text-xs py-1 px-3"
-            onClick={() => setShowAdvancedClientId((v) => !v)}
-          >
-            Advanced: Client ID
-            {showAdvancedClientId ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-          </button>
-          <button
-            type="button"
-            className="gh-btn text-xs py-1 px-3"
-            onClick={() => setShowDriveHelp((v) => !v)}
-          >
-            <HelpCircle size={13} /> Setup guide
-            {showDriveHelp ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-          </button>
-        </div>
-
-        {showAdvancedClientId && (
-          <div>
-            <label className="block text-sm mb-1" style={{ color: 'var(--mut)' }} htmlFor="g-cid">
-              Google OAuth Client ID
-            </label>
-            <input
-              id="g-cid"
-              type="text"
-              className="gh-input text-xs font-mono"
-              placeholder="1234567890-abc....apps.googleusercontent.com"
-              value={settings.googleClientId || ''}
-              onChange={(e) => void onUpdateSettings({ googleClientId: e.target.value.trim() })}
-            />
-          </div>
-        )}
-
-        {showDriveHelp && (
-          <ol className="text-xs space-y-1.5 pl-4 m-0" style={{ color: 'var(--mut)' }}>
-            <li>
-              Open <strong>console.cloud.google.com</strong> (free, no card needed) → create a
-              project named <strong>Gaadi Hisaab</strong>.
-            </li>
-            <li>
-              Go to <strong>APIs &amp; Services → Library</strong> → search{' '}
-              <strong>Google Drive API</strong> → click <strong>Enable</strong>.
-            </li>
-            <li>
-              Go to <strong>Google Auth Platform / OAuth consent screen</strong> → choose{' '}
-              <strong>External</strong> → add your Gmail as a <strong>Test user</strong>.
-            </li>
-            <li>
-              Go to <strong>Credentials → Create Credentials → OAuth client ID → Web application</strong>.
-              Under <strong>Authorized JavaScript origins</strong>, add:
-              <code className="block mt-1 p-1.5 rounded bg-black/5 dark:bg-white/10 select-all">
-                {currentOrigin}
-              </code>
-              (and your GitHub Pages / live URL later if hosted).
-            </li>
-            <li>
-              Copy the <strong>Client ID</strong> (<code>...apps.googleusercontent.com</code>), paste
-              it above, and tap <strong>Connect Google Drive</strong>!
-            </li>
-          </ol>
-        )}
-      </div>
-
-      {/* QR Code Scanner / App Download */}
-      <h2 className="section-heading">Download &amp; QR Code</h2>
-      <QrShareCard />
-
       {/* Due date reminders */}
       <h2 className="section-heading">Due date reminders</h2>
       <form onSubmit={handleAddDoc} className="space-y-2.5">
@@ -673,7 +279,7 @@ export const MoreView: React.FC<MoreViewProps> = ({
       <h2 className="section-heading">Manual File &amp; WhatsApp Backup</h2>
       <div className="card-box space-y-2.5">
         <p className="text-sm m-0" style={{ color: 'var(--mut)' }}>
-          Export a <code>.json</code> file directly to a folder or send a backup text to yourself
+          Export a <code>.json</code> file directly to your phone or send a backup text to yourself
           on WhatsApp anytime.
           {settings.lastBackupAt ? (
             <span className="block mt-1 font-semibold" style={{ color: 'var(--good)' }}>
@@ -764,7 +370,7 @@ export const MoreView: React.FC<MoreViewProps> = ({
         </button>
       </div>
 
-      {/* Vehicle & Theme Settings */}
+      {/* Vehicle, Account & Display */}
       <h2 className="section-heading">Vehicle &amp; Display</h2>
       <div className="card-box space-y-2.5">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -824,6 +430,54 @@ export const MoreView: React.FC<MoreViewProps> = ({
               <option value="light">Light</option>
               <option value="dark">Dark</option>
             </select>
+          </div>
+        </div>
+
+        {/* Simple account status row (no technical Client ID or setup guide) */}
+        <div
+          className="pt-2.5 mt-1 border-t flex flex-wrap items-center justify-between gap-2"
+          style={{ borderColor: 'var(--line)' }}
+        >
+          <div className="text-xs" style={{ color: 'var(--mut)' }}>
+            {settings.driveAutoSync
+              ? settings.driveEmail
+                ? `Signed in: ${settings.driveEmail}`
+                : 'Signed in with Google'
+              : 'Using offline mode'}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {settings.driveAutoSync ? (
+              <>
+                <button
+                  type="button"
+                  disabled={syncingNow}
+                  className="gh-btn text-xs py-1 px-3"
+                  onClick={async () => {
+                    setSyncingNow(true);
+                    await onSyncNow();
+                    setSyncingNow(false);
+                  }}
+                >
+                  <RefreshCw size={13} className={syncingNow ? 'animate-spin' : ''} />
+                  {syncStatus === 'syncing' || syncingNow ? 'Syncing...' : 'Sync now'}
+                </button>
+                <button
+                  type="button"
+                  className="gh-btn text-xs py-1 px-3"
+                  onClick={() => void onDisconnectDrive()}
+                >
+                  <LogOut size={13} /> Sign out
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="gh-btn text-xs py-1 px-3"
+                onClick={() => void onOpenLogin()}
+              >
+                <Cloud size={13} /> Sign in with Google
+              </button>
+            )}
           </div>
         </div>
       </div>
